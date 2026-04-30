@@ -1,6 +1,7 @@
 // Dr.Khalid.MED - Patients Page (TabibDoc Identical)
-import { getPatients, searchPatients, addPatient, deletePatient, getAppointmentsByDate, canAccess } from '../utils/store.js';
+import { getPatients, searchPatients, addPatient, deletePatient, getAppointmentsByDate, canAccess, fetchPatients } from '../utils/store.js';
 import { showModal, closeModal, showToast } from '../components/modal.js';
+import { mockQueue } from './queue.js';
 
 function calcAge(birthdate) {
   const today = new Date();
@@ -47,38 +48,6 @@ export function renderPatients() {
               <button class="btn btn-ghost" id="exportPatientsBtn" style="border:1px solid rgba(255,255,255,0.3);color:white;"><i class="fas fa-download"></i> Exporter</button>
               <button class="btn btn-new" id="newPatientBtn"><i class="fas fa-plus"></i> Nouveau Patient</button>
             ` : ''}
-          </div>
-        </div>
-
-        <!-- Stats -->
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-info">
-              <div class="stat-label">TOTAL PATIENTS</div>
-              <div class="stat-value" id="statPatients">${patients.length}</div>
-            </div>
-            <div class="stat-icon" style="background: var(--primary-glow); color: var(--primary);"><i class="fas fa-users"></i></div>
-          </div>
-          <div class="stat-card accent-green">
-            <div class="stat-info">
-              <div class="stat-label">CETTE SEMAINE</div>
-              <div class="stat-value">${patients.length}</div>
-            </div>
-            <div class="stat-icon" style="background: rgba(16,185,129,0.1); color: var(--success);"><i class="fas fa-user-plus"></i></div>
-          </div>
-          <div class="stat-card accent-blue">
-            <div class="stat-info">
-              <div class="stat-label">AVEC MUTUELLE</div>
-              <div class="stat-value">${withMutuelle}</div>
-            </div>
-            <div class="stat-icon" style="background: rgba(6,182,212,0.1); color: var(--info);"><i class="fas fa-id-card"></i></div>
-          </div>
-          <div class="stat-card accent-purple">
-            <div class="stat-info">
-              <div class="stat-label">MUTUELLES ACTIVES</div>
-              <div class="stat-value">${uniqueMutuelles}</div>
-            </div>
-            <div class="stat-icon" style="background: rgba(139,92,246,0.1); color: var(--purple);"><i class="fas fa-chart-line"></i></div>
           </div>
         </div>
 
@@ -270,9 +239,10 @@ export function initPatients(navigateFn) {
           break;
         case 'delete':
           if (confirm('Êtes-vous sûr de vouloir supprimer définitivement ce patient ?')) {
-            deletePatient(parseInt(id, 10));
-            showToast('Patient supprimé avec succès', 'success');
-            navigateFn('patients');
+            deletePatient(parseInt(id, 10)).then(() => {
+              showToast('Patient supprimé avec succès', 'success');
+              navigateFn('patients');
+            });
           }
           break;
       }
@@ -417,12 +387,12 @@ export function initPatients(navigateFn) {
 
     if (query) {
       patients = patients.filter(p =>
-        p.lastname.toLowerCase().includes(query) ||
-        p.firstname.toLowerCase().includes(query) ||
+        (p.lastname && p.lastname.toLowerCase().includes(query)) ||
+        (p.firstname && p.firstname.toLowerCase().includes(query)) ||
         (p.birthname && p.birthname.toLowerCase().includes(query)) ||
         (p.mobilePhone && p.mobilePhone.includes(query)) ||
         (p.cin && p.cin.toLowerCase().includes(query)) ||
-        p.city.toLowerCase().includes(query)
+        (p.city && p.city.toLowerCase().includes(query))
       );
     }
     if (mutFilter) patients = patients.filter(p => p.mutuelle === mutFilter);
@@ -461,7 +431,11 @@ function bindRowActions(navigateFn) {
       switch(action) {
         case 'view': case 'edit': case 'consult': navigateFn('patient/' + id); break;
         case 'rdv': navigateFn('agenda'); break;
-        case 'queue': showToast("Patient ajouté à la file d'attente", 'success'); break;
+        case 'queue': 
+          const pat = getPatients().find(p => p.id === parseInt(id));
+          if (pat) mockQueue.push({ name: `${pat.firstname} ${pat.lastname}`, status: 'attente', waitMin: 0, priority: 'normal', motif: 'Consultation' });
+          showToast("Patient ajouté à la file d'attente", 'success'); 
+          break;
         case 'qr': 
           showModal({
             title: 'QR Code Patient',
@@ -472,9 +446,10 @@ function bindRowActions(navigateFn) {
           break;
         case 'delete':
           if (confirm('Êtes-vous sûr de vouloir supprimer définitivement ce patient ?')) {
-            deletePatient(parseInt(id, 10));
-            showToast('Patient supprimé avec succès', 'success');
-            navigateFn('patients');
+            deletePatient(parseInt(id, 10)).then(() => {
+              showToast('Patient supprimé avec succès', 'success');
+              navigateFn('patients');
+            });
           }
           break;
       }
@@ -573,7 +548,7 @@ function openNewPatientModal(navigateFn) {
   });
 
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
-  document.getElementById('modalSaveBtn').addEventListener('click', () => {
+  document.getElementById('modalSaveBtn').addEventListener('click', async () => {
     const lastname = document.getElementById('newLastname').value.trim();
     const firstname = document.getElementById('newFirstname').value.trim();
     const birthdate = document.getElementById('newBirthdate').value;
@@ -583,29 +558,24 @@ function openNewPatientModal(navigateFn) {
       return;
     }
 
-    const patient = addPatient({
+    const patient = await addPatient({
       firstname,
       lastname,
-      birthname: '',
       birthdate: birthdate || '1990-01-01',
-      administrativeGenderCode: document.getElementById('newGender').value || 'M',
+      gender: document.getElementById('newGender').value || 'M',
       cin: document.getElementById('newCIN').value.trim(),
-      profession: document.getElementById('newProfession').value.trim(),
-      personalEmail: '',
-      homePhone: '',
-      mobilePhone: document.getElementById('newPhone').value.trim(),
-      streetNumber: '',
-      street: document.getElementById('newStreet').value.trim(),
-      postalCodePerso: '',
-      city: '',
+      phone: document.getElementById('newPhone').value.trim(),
+      email: '',
+      address: document.getElementById('newStreet').value.trim(),
       mutuelle: document.getElementById('newMutuelle').value,
-      numAdherent: document.getElementById('newAdherent').value.trim(),
-      groupeSanguin: document.getElementById('newBloodGroup').value,
+      blood_type: document.getElementById('newBloodGroup').value,
+      allergies: '',
       notes: '',
     });
 
     closeModal();
     showToast(`Patient ${firstname} ${lastname} créé avec succès`, 'success');
-    navigateFn('patient/' + patient.id);
+    await fetchPatients();
+    navigateFn('patients');
   });
 }

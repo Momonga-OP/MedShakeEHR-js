@@ -1,0 +1,21 @@
+appId: com.drkhalid.med
+productName: Dr.Khalid.MED
+directories:
+  output: build
+files:
+  - "dist/**/*"
+  - "electron/**/*"
+  - "node_modules/**/*"
+  - "package.json"
+asar: false
+npmRebuild: false
+buildDependenciesFromSource: false
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Dr.Khalid.MED

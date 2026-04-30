@@ -1,17 +1,6 @@
 // Dr.Khalid.MED - Comptabilité / Facturation (DH Currency, TabibDoc Style)
-import { getPatients, getAppointments, canAccess } from '../utils/store.js';
+import { getPatients, getAppointments, canAccess, getPayments, addPayment } from '../utils/store.js';
 import { showModal, closeModal, showToast } from '../components/modal.js';
-
-const mockPayments = [
-  { id: 1, patient: 'Oudghiri Hajar', date: '2026-04-19', acte: 'Consultation G', code: 'G(S)', base: 200, depassement: 0, total: 200, mode: 'CB', status: 'Payé' },
-  { id: 2, patient: 'Benani Youssef', date: '2026-04-19', acte: 'Consultation G', code: 'G(S)', base: 200, depassement: 0, total: 200, mode: 'Espèces', status: 'Payé' },
-  { id: 3, patient: 'El Amrani Soukaina', date: '2026-04-19', acte: 'Suivi grossesse', code: 'GS', base: 300, depassement: 0, total: 300, mode: 'CB', status: 'Payé' },
-  { id: 4, patient: 'Tazi Rachid', date: '2026-04-19', acte: 'Consultation G', code: 'G(S)', base: 200, depassement: 50, total: 250, mode: 'Espèces', status: 'Payé' },
-  { id: 5, patient: 'Chraibi Amine', date: '2026-04-19', acte: 'Consultation enfant', code: 'COE', base: 200, depassement: 0, total: 200, mode: 'Mutuelle', status: 'En attente' },
-  { id: 6, patient: 'Bouazza Nadia', date: '2026-04-18', acte: 'Consultation G', code: 'G(S)', base: 200, depassement: 0, total: 200, mode: 'CB', status: 'Payé' },
-  { id: 7, patient: 'Idrissi Omar', date: '2026-04-18', acte: 'ECG', code: 'ECG', base: 150, depassement: 0, total: 150, mode: 'CB', status: 'Payé' },
-  { id: 8, patient: 'Mansouri Zineb', date: '2026-04-17', acte: 'Consultation G + Frottis', code: 'G+FR', base: 350, depassement: 0, total: 350, mode: 'CB', status: 'Payé' },
-];
 
 const memoTarifs = [
   { acte: 'Consultation générale', code: 'G(S)', prix: '200 DH' },
@@ -25,11 +14,12 @@ const memoTarifs = [
 ];
 
 export function renderCompta() {
+  const payments = getPayments();
   const todayStr = new Date().toISOString().split('T')[0];
-  const todayPayments = mockPayments.filter(p => p.date === todayStr);
-  const todayTotal = todayPayments.reduce((s, p) => s + p.total, 0);
-  const allTotal = mockPayments.reduce((s, p) => s + p.total, 0);
-  const pending = mockPayments.filter(p => p.status === 'En attente');
+  const todayPayments = payments.filter(p => p.date === todayStr);
+  const todayTotal = todayPayments.reduce((s, p) => s + (p.total || 0), 0);
+  const allTotal = payments.reduce((s, p) => s + (p.total || 0), 0);
+  const pending = payments.filter(p => p.status === 'En attente');
   const canCreate = canAccess('compta.create');
 
   return `
@@ -39,11 +29,11 @@ export function renderCompta() {
         <div class="page-banner">
           <div>
             <h1>Facturation</h1>
-            <p class="page-banner-sub">${mockPayments.length} factures</p>
+            <p class="page-banner-sub">${payments.length} factures</p>
           </div>
           <div class="page-banner-actions" style="align-items:center;gap:20px;">
             <div style="text-align:center;">
-              <div style="font-size:1.6rem;font-weight:700;">${mockPayments.length}</div>
+              <div style="font-size:1.6rem;font-weight:700;">${payments.length}</div>
               <div style="font-size:0.75rem;opacity:0.8;">Avec solde</div>
             </div>
             <div style="text-align:center;">
@@ -81,14 +71,14 @@ export function renderCompta() {
               <div class="stat-card accent-green">
                 <div class="stat-info">
                   <div class="stat-label">ESPÈCES</div>
-                  <div class="stat-value">${todayPayments.filter(p => p.mode === 'Espèces').reduce((s,p) => s + p.total, 0).toLocaleString('fr-FR')} DH</div>
+                  <div class="stat-value">${todayPayments.filter(p => p.mode === 'Espèces').reduce((s,p) => s + (p.total||0), 0).toLocaleString('fr-FR')} DH</div>
                 </div>
                 <div class="stat-icon" style="background:rgba(16,185,129,0.1);color:var(--success);"><i class="fas fa-coins"></i></div>
               </div>
               <div class="stat-card accent-blue">
                 <div class="stat-info">
                   <div class="stat-label">CARTE</div>
-                  <div class="stat-value">${todayPayments.filter(p => p.mode === 'CB').reduce((s,p) => s + p.total, 0).toLocaleString('fr-FR')} DH</div>
+                  <div class="stat-value">${todayPayments.filter(p => p.mode === 'CB').reduce((s,p) => s + (p.total||0), 0).toLocaleString('fr-FR')} DH</div>
                 </div>
                 <div class="stat-icon" style="background:rgba(6,182,212,0.1);color:var(--info);"><i class="fas fa-credit-card"></i></div>
               </div>
@@ -110,7 +100,7 @@ export function renderCompta() {
             <button class="btn btn-ghost btn-sm" id="memoTarifsBtn"><i class="fas fa-sticky-note"></i> Mémo tarifs</button>
           </div>
           <div class="card-body" style="padding:0;">
-            ${renderPaymentsTable(mockPayments, 'Aucun règlement enregistré')}
+            ${renderPaymentsTable(payments, 'Aucun règlement enregistré')}
           </div>
         </div>
       </div>
@@ -139,10 +129,10 @@ function renderPaymentsTable(payments, emptyMsg) {
         <tbody>
           ${payments.map(p => `
             <tr>
-              <td><strong>${p.patient}</strong></td>
+              <td><strong>${p.patient_name || p.patient || ''}</strong></td>
               <td class="text-sm">${p.date}</td>
-              <td>${p.acte}</td>
-              <td style="text-align:right;font-weight:600;">${p.total.toLocaleString('fr-FR')} DH</td>
+              <td>${p.acte || ''}</td>
+              <td style="text-align:right;font-weight:600;">${(p.total || 0).toLocaleString('fr-FR')} DH</td>
               <td>${getModeIcon(p.mode)} ${p.mode}</td>
               <td><span class="badge badge-${p.status === 'Payé' ? 'success' : 'warning'}">${p.status}</span></td>
             </tr>
@@ -224,9 +214,31 @@ export function initCompta(navigateFn) {
       `,
     });
     document.getElementById('payCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('paySaveBtn')?.addEventListener('click', () => {
+    document.getElementById('paySaveBtn')?.addEventListener('click', async () => {
+      const patientId = document.getElementById('payPatient').value;
+      const patients = getPatients();
+      const patient = patients.find(p => p.id === parseInt(patientId));
+      const patientName = patient ? `${patient.firstname} ${patient.lastname}` : 'Patient';
+      const acteCode = document.getElementById('payActe').value;
+      const acte = memoTarifs.find(t => t.code === acteCode);
+      const total = parseFloat(document.getElementById('payBase').value) || 0;
+      const mode = document.getElementById('payMode').value;
+
+      await addPayment({
+        patient_id: parseInt(patientId),
+        patient_name: patientName,
+        date: new Date().toISOString().split('T')[0],
+        acte: acte ? acte.acte : acteCode,
+        code: acteCode,
+        base: total,
+        depassement: 0,
+        total: total,
+        mode: mode,
+        status: 'Pay\u00e9'
+      });
+
       closeModal();
-      showToast('Facture enregistrée', 'success');
+      showToast('Facture enregistr\u00e9e', 'success');
       navigateFn('compta');
     });
   });

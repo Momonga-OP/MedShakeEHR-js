@@ -31,9 +31,7 @@ export const ALL_PERMISSIONS = [
   { key: 'compta.view', label: 'Voir la facturation', module: 'Facturation', icon: 'fa-file-invoice-dollar' },
   { key: 'compta.create', label: 'Ajouter un règlement', module: 'Facturation', icon: 'fa-plus-circle' },
 
-  // Stock
-  { key: 'stock.view', label: 'Voir le stock', module: 'Stock', icon: 'fa-boxes' },
-  { key: 'stock.manage', label: 'Gérer le stock', module: 'Stock', icon: 'fa-dolly' },
+
 
   // Statistiques
   { key: 'stats.view', label: 'Voir les statistiques', module: 'Statistiques', icon: 'fa-chart-line' },
@@ -41,11 +39,6 @@ export const ALL_PERMISSIONS = [
   // Outils
   { key: 'tools.view', label: 'Accéder aux outils cliniques', module: 'Outils', icon: 'fa-toolbox' },
 
-  // Transmissions
-  { key: 'transmissions.view', label: 'Voir les transmissions', module: 'Transmissions', icon: 'fa-comments' },
-
-  // Boîte de réception
-  { key: 'inbox.view', label: 'Voir la boîte de réception', module: 'Messagerie', icon: 'fa-envelope' },
 
   // Paramètres
   { key: 'settings.view', label: 'Accéder aux paramètres', module: 'Paramètres', icon: 'fa-cog' },
@@ -63,8 +56,6 @@ export const DEFAULT_PERMISSIONS = {
     'agenda.view',
     'agenda.create',
     'compta.view',
-    'transmissions.view',
-    'inbox.view',
   ],
 };
 
@@ -85,10 +76,7 @@ export const ROUTE_PERMISSIONS = {
   'queue': 'queue.view',
   'consultations': 'consultations.view',
   'agenda': 'agenda.view',
-  'inbox': 'inbox.view',
-  'transmissions': 'transmissions.view',
   'compta': 'compta.view',
-  'stock': 'stock.view',
   'tools': 'tools.view',
   'stats': 'stats.view',
   'settings': 'settings.view',
@@ -101,13 +89,11 @@ export const NAV_ITEMS = [
   { id: 'consultations', label: 'Consult.', icon: 'fa-stethoscope', permission: 'consultations.view' },
   { id: 'agenda', label: 'RDV', icon: 'fa-calendar-alt', permission: 'agenda.view' },
   { id: 'compta', label: 'Factures', icon: 'fa-file-invoice-dollar', permission: 'compta.view' },
-  { id: 'stock', label: 'Stock', icon: 'fa-boxes', permission: 'stock.view' },
+
 ];
 
 // "Plus" overflow items
 export const NAV_PLUS_ITEMS = [
   { id: 'stats', label: 'Analyses', icon: 'fa-chart-line', permission: 'stats.view' },
   { id: 'tools', label: 'Modèles', icon: 'fa-file-alt', permission: 'tools.view' },
-  { id: 'inbox', label: 'Messagerie', icon: 'fa-envelope', permission: 'inbox.view' },
-  { id: 'transmissions', label: 'Transmissions', icon: 'fa-comments', permission: 'transmissions.view' },
 ];

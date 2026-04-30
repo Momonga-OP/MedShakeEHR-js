@@ -4,12 +4,16 @@
 import { defaultPatients, defaultAppointments, doctorUser, assistantUser } from '../data/mock-data.js';
 import { ROLES, DEFAULT_PERMISSIONS } from './permissions.js';
 
+const API_HOST = window.location.hostname || 'localhost';
+const API_BASE = `http://${API_HOST}:3000/api`;
+
 const KEYS = {
   PATIENTS: 'drkhalid_patients',
   APPOINTMENTS: 'drkhalid_appointments',
   AUTH: 'drkhalid_auth',
   THEME: 'drkhalid_theme',
   PERMISSIONS: 'drkhalid_assistant_permissions',
+  CHAT: 'drkhalid_chat_history',
 };
 
 function init() {
@@ -22,17 +26,33 @@ function init() {
   if (!localStorage.getItem(KEYS.PERMISSIONS)) {
     localStorage.setItem(KEYS.PERMISSIONS, JSON.stringify(DEFAULT_PERMISSIONS[ROLES.ASSISTANTE]));
   }
+  if (!localStorage.getItem(KEYS.CHAT)) {
+    localStorage.setItem(KEYS.CHAT, JSON.stringify([]));
+  }
 }
 
+// --- Auth Credentials (local only) ---
+const USERS = [
+  { username: 'Drkhalid', password: 'eniripsa', role: 'docteur', prenom: 'Khalid', nom: 'Dr.', email: 'dr.khalid@cabinet.ma', specialite: 'Médecine Générale', rpps: '10000000001' },
+  { username: 'helper1', password: 'helper1', role: 'assistante', prenom: 'Fatima', nom: 'Alaoui', email: 'f.alaoui@cabinet.ma', specialite: 'Secrétaire médicale', rpps: '' },
+  { username: 'latif', password: 'superpower', role: 'admin', prenom: 'Latif', nom: 'Admin', email: 'admin@cabinet.ma', specialite: 'Administrateur système', rpps: '' },
+];
+
 // --- Auth ---
+export function loginWithCredentials(username, password) {
+  const user = USERS.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+  if (!user) return { success: false, error: 'Identifiant ou mot de passe incorrect' };
+  const authData = { id: USERS.indexOf(user) + 1, prenom: user.prenom, nom: user.nom, role: user.role, email: user.email, specialite: user.specialite, rpps: user.rpps, loggedIn: true };
+  localStorage.setItem(KEYS.AUTH, JSON.stringify(authData));
+  return { success: true, user: authData };
+}
+
 export function loginAsDoctor() {
-  localStorage.setItem(KEYS.AUTH, JSON.stringify({ ...doctorUser, role: ROLES.DOCTEUR, loggedIn: true }));
-  return true;
+  return loginWithCredentials('Drkhalid', 'eniripsa');
 }
 
 export function loginAsAssistant() {
-  localStorage.setItem(KEYS.AUTH, JSON.stringify({ ...assistantUser, role: ROLES.ASSISTANTE, loggedIn: true }));
-  return true;
+  return loginWithCredentials('helper1', 'helper1');
 }
 
 export function logout() {
@@ -55,11 +75,16 @@ export function getUserRole() {
 }
 
 export function isDoctor() {
-  return getUserRole() === ROLES.DOCTEUR;
+  const role = getUserRole();
+  return role === ROLES.DOCTEUR || role === 'admin';
 }
 
 export function isAssistant() {
   return getUserRole() === ROLES.ASSISTANTE;
+}
+
+export function isAdmin() {
+  return getUserRole() === 'admin';
 }
 
 // --- Permissions ---
@@ -82,92 +107,182 @@ export function canEdit(feature) {
   return canAccess(feature);
 }
 
-// --- Patients ---
+// --- Settings ---
+export function getSettings() {
+  return JSON.parse(localStorage.getItem('drkhalid_settings') || '{}');
+}
+export function updateSettings(s) {
+  localStorage.setItem('drkhalid_settings', JSON.stringify(s));
+}
+
+// --- Chat History ---
+export async function getChatHistory() {
+  const res = await fetch(`${API_BASE}/chat`);
+  return await res.json();
+}
+
+export async function addChatMessage(sender, text) {
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sender, text })
+  });
+  return await res.json();
+}
+
+export async function clearChatHistory() {
+  await fetch(`${API_BASE}/chat`, { method: 'DELETE' });
+}
+
+let memoryPatients = [];
+
+export async function fetchPatients() {
+  try {
+    const res = await fetch(`${API_BASE}/patients`);
+    memoryPatients = await res.json();
+  } catch(e) {
+    console.error('Failed to fetch patients', e);
+  }
+}
+
+// Read is synchronous (returns from memory)
 export function getPatients() {
-  init();
-  return JSON.parse(localStorage.getItem(KEYS.PATIENTS) || '[]');
+  return memoryPatients;
 }
 
 export function getPatient(id) {
-  const patients = getPatients();
-  return patients.find(p => p.id === parseInt(id));
+  return memoryPatients.find(p => p.id === parseInt(id));
 }
 
-export function addPatient(patient) {
-  const patients = getPatients();
-  patient.id = patients.length > 0 ? Math.max(...patients.map(p => p.id)) + 1 : 1;
-  patient.consultations = [];
-  patient.allergies = patient.allergies || [];
-  patient.atcd = patient.atcd || [];
-  patient.createdAt = new Date().toISOString().split('T')[0];
-  patients.push(patient);
-  localStorage.setItem(KEYS.PATIENTS, JSON.stringify(patients));
-  return patient;
-}
-
-export function updatePatient(id, updates) {
-  const patients = getPatients();
-  const idx = patients.findIndex(p => p.id === parseInt(id));
-  if (idx !== -1) {
-    patients[idx] = { ...patients[idx], ...updates };
-    localStorage.setItem(KEYS.PATIENTS, JSON.stringify(patients));
-    return patients[idx];
+// Writes are asynchronous (saves to API, updates memory)
+export async function addPatient(patient) {
+  try {
+    const res = await fetch(`${API_BASE}/patients`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patient)
+    });
+    const saved = await res.json();
+    memoryPatients.unshift(saved); // Add to top
+    return saved;
+  } catch (e) {
+    console.error(e);
+    return null;
   }
-  return null;
 }
 
-export function deletePatient(id) {
-  const patients = getPatients().filter(p => p.id !== parseInt(id));
-  localStorage.setItem(KEYS.PATIENTS, JSON.stringify(patients));
-}
-
-export function addConsultation(patientId, consultation) {
-  const patients = getPatients();
-  const idx = patients.findIndex(p => p.id === parseInt(patientId));
-  if (idx !== -1) {
-    consultation.id = Date.now();
-    consultation.date = new Date().toISOString().split('T')[0];
-    patients[idx].consultations.unshift(consultation);
-    localStorage.setItem(KEYS.PATIENTS, JSON.stringify(patients));
-    return consultation;
+export async function updatePatient(id, updates) {
+  try {
+    const res = await fetch(`${API_BASE}/patients/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    const saved = await res.json();
+    const idx = memoryPatients.findIndex(p => p.id === parseInt(id));
+    if (idx !== -1) memoryPatients[idx] = saved;
+    return saved;
+  } catch(e) {
+    console.error(e);
+    return null;
   }
-  return null;
+}
+
+export async function deletePatient(id) {
+  try {
+    await fetch(`${API_BASE}/patients/${id}`, { method: 'DELETE' });
+    memoryPatients = memoryPatients.filter(p => p.id !== parseInt(id));
+  } catch(e) { console.error(e); }
+}
+
+export async function addConsultation(patientId, consultation) {
+  try {
+    const res = await fetch(`${API_BASE}/consultations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patient_id: parseInt(patientId), ...consultation })
+    });
+    const saved = await res.json();
+    // Refresh memory cache
+    await fetchPatients();
+    return saved;
+  } catch(e) { console.error('addConsultation error', e); return null; }
+}
+
+// --- Payments ---
+let memoryPayments = [];
+
+export async function fetchPayments() {
+  try {
+    const res = await fetch(`${API_BASE}/payments`);
+    memoryPayments = await res.json();
+  } catch(e) { console.error('Failed to fetch payments', e); }
+}
+
+export function getPayments() {
+  return memoryPayments;
+}
+
+export async function addPayment(payment) {
+  try {
+    const res = await fetch(`${API_BASE}/payments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payment)
+    });
+    const saved = await res.json();
+    memoryPayments.unshift(saved);
+    return saved;
+  } catch(e) { console.error('addPayment error', e); return null; }
 }
 
 export function searchPatients(query) {
-  const patients = getPatients();
-  if (!query || query.trim() === '') return patients;
+  if (!query || query.trim() === '') return memoryPatients;
   const q = query.toLowerCase().trim();
-  return patients.filter(p =>
+  return memoryPatients.filter(p =>
     p.firstname.toLowerCase().includes(q) ||
     p.lastname.toLowerCase().includes(q) ||
     (p.birthname && p.birthname.toLowerCase().includes(q)) ||
-    p.city.toLowerCase().includes(q) ||
-    p.birthdate.includes(q)
+    (p.city && p.city.toLowerCase().includes(q)) ||
+    (p.birthdate && p.birthdate.includes(q))
   );
 }
 
-// --- Appointments ---
+let memoryAppointments = [];
+
+export async function fetchAppointments() {
+  try {
+    const res = await fetch(`${API_BASE}/appointments`);
+    memoryAppointments = await res.json();
+  } catch(e) { console.error('Failed to fetch appointments', e); }
+}
+
 export function getAppointments() {
-  init();
-  return JSON.parse(localStorage.getItem(KEYS.APPOINTMENTS) || '[]');
+  return memoryAppointments;
 }
 
 export function getAppointmentsByDate(date) {
-  return getAppointments().filter(a => a.date === date);
+  return memoryAppointments.filter(a => a.date === date);
 }
 
-export function addAppointment(appointment) {
-  const appointments = getAppointments();
-  appointment.id = appointments.length > 0 ? Math.max(...appointments.map(a => a.id)) + 1 : 1;
-  appointments.push(appointment);
-  localStorage.setItem(KEYS.APPOINTMENTS, JSON.stringify(appointments));
-  return appointment;
+export async function addAppointment(appointment) {
+  try {
+    const res = await fetch(`${API_BASE}/appointments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(appointment)
+    });
+    const saved = await res.json();
+    memoryAppointments.push(saved);
+    return saved;
+  } catch(e) { console.error(e); return null; }
 }
 
-export function deleteAppointment(id) {
-  const appointments = getAppointments().filter(a => a.id !== parseInt(id));
-  localStorage.setItem(KEYS.APPOINTMENTS, JSON.stringify(appointments));
+export async function deleteAppointment(id) {
+  try {
+    await fetch(`${API_BASE}/appointments/${id}`, { method: 'DELETE' });
+    memoryAppointments = memoryAppointments.filter(a => a.id !== parseInt(id));
+  } catch(e) { console.error(e); }
 }
 
 // --- Theme ---

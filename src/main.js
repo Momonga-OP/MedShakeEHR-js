@@ -10,12 +10,10 @@ import { renderQueue, initQueue } from './pages/queue.js';
 import { renderConsultations, initConsultations } from './pages/consultations.js';
 import { renderAgenda, initAgenda } from './pages/agenda.js';
 import { renderCompta, initCompta } from './pages/compta.js';
-import { renderStock, initStock } from './pages/stock.js';
 import { renderSettings, initSettings } from './pages/settings.js';
-import { renderInbox, initInbox } from './pages/inbox.js';
+import { renderChatWidget, initChatWidget } from './components/chat.js';
 import { renderTools, initTools } from './pages/tools.js';
 import { renderStats, initStats } from './pages/stats.js';
-import { renderTransmissions, initTransmissions } from './pages/transmissions.js';
 import { showToast } from './components/modal.js';
 
 const app = document.getElementById('app');
@@ -24,8 +22,19 @@ const app = document.getElementById('app');
 setTheme(getTheme());
 
 // --- Router ---
-function navigate(route) {
-  window.location.hash = route;
+async function navigate(route) {
+  const current = window.location.hash.slice(1) || '';
+  // After login, fetch fresh data from API
+  if (current === 'login' && route !== 'login' && isLoggedIn()) {
+    await fetchPatients();
+    await fetchAppointments();
+    await fetchPayments();
+  }
+  if (current === route) {
+    render();
+  } else {
+    window.location.hash = route;
+  }
 }
 
 function getRoute() {
@@ -85,15 +94,6 @@ function render() {
   } else if (route === 'compta') {
     currentPage = 'compta';
     html = renderNavbar(currentPage) + renderCompta();
-  } else if (route === 'stock') {
-    currentPage = 'stock';
-    html = renderNavbar(currentPage) + renderStock();
-  } else if (route === 'inbox') {
-    currentPage = 'inbox';
-    html = renderNavbar(currentPage) + renderInbox();
-  } else if (route === 'transmissions') {
-    currentPage = 'transmissions';
-    html = renderNavbar(currentPage) + renderTransmissions();
   } else if (route === 'tools') {
     currentPage = 'tools';
     html = renderNavbar(currentPage) + renderTools();
@@ -106,6 +106,10 @@ function render() {
   } else {
     navigate('patients');
     return;
+  }
+
+  if (route !== 'login') {
+    html += renderChatWidget();
   }
 
   app.innerHTML = html;
@@ -122,14 +126,28 @@ function render() {
     else if (route === 'consultations') initConsultations(navigate);
     else if (route === 'agenda') initAgenda(navigate);
     else if (route === 'compta') initCompta(navigate);
-    else if (route === 'stock') initStock(navigate);
-    else if (route === 'inbox') initInbox(navigate);
-    else if (route === 'transmissions') initTransmissions(navigate);
     else if (route === 'tools') initTools(navigate);
     else if (route === 'stats') initStats(navigate);
     else if (route === 'settings') initSettings(navigate);
+
+    initChatWidget();
   }
 }
 
+import { fetchPatients, fetchAppointments, fetchPayments } from './utils/store.js';
+
+async function boot() {
+  if (isLoggedIn()) {
+    try {
+      await fetchPatients();
+      await fetchAppointments();
+      await fetchPayments();
+    } catch (e) {
+      console.error('Boot: API not available yet, rendering anyway', e);
+    }
+  }
+  render();
+}
+
 window.addEventListener('hashchange', render);
-render();
+boot();

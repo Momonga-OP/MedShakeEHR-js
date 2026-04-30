@@ -104,14 +104,25 @@ export function renderAgenda() {
           </div>
         </div>
 
-        <!-- Week tabs -->
-        <div class="d-flex gap-1 mb-2" id="weekTabs" style="overflow-x:auto;">
-          ${generateWeekTabs(todayStr)}
-        </div>
+        <!-- Layout -->
+        <div style="display:grid;grid-template-columns:320px 1fr;gap:24px;align-items:start;">
+          <!-- Left: Mini Calendar -->
+          <div class="card" id="miniCalendarContainer" style="padding:0;">
+            <!-- Rendered via JS -->
+          </div>
 
-        <!-- Grid -->
-        <div id="agendaGridContainer">
-          ${renderAgendaGrid(todayStr)}
+          <!-- Right: Agenda Content -->
+          <div>
+            <!-- Week tabs -->
+            <div class="d-flex gap-1 mb-2" id="weekTabs" style="overflow-x:auto;">
+              ${generateWeekTabs(todayStr)}
+            </div>
+
+            <!-- Grid -->
+            <div id="agendaGridContainer">
+              ${renderAgendaGrid(todayStr)}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -161,47 +172,43 @@ function generateWeekTabs(selectedDate) {
 
 function renderAgendaGrid(dateStr) {
   const appointments = getAppointmentsByDate(dateStr);
-  const startHour = 8;
-  const endHour = 19;
-  const slotHeight = 60;
-
-  let timeSlotsHtml = '';
-  let contentSlotsHtml = '';
-
-  for (let h = startHour; h < endHour; h++) {
-    timeSlotsHtml += `<div class="agenda-time-slot">${String(h).padStart(2, '0')}:00</div>`;
-    timeSlotsHtml += `<div class="agenda-time-slot" style="color:transparent;">:30</div>`;
-    contentSlotsHtml += `<div class="agenda-slot" data-time="${String(h).padStart(2, '0')}:00"></div>`;
-    contentSlotsHtml += `<div class="agenda-slot" data-time="${String(h).padStart(2, '0')}:30"></div>`;
-  }
 
   let eventsHtml = '';
-  appointments.forEach(appt => {
-    const [hours, mins] = appt.heure.split(':').map(Number);
-    const topSlots = (hours - startHour) * 2 + (mins >= 30 ? 1 : 0);
-    const heightSlots = Math.ceil(appt.duree / 30);
-    const top = topSlots * slotHeight;
-    const height = heightSlots * slotHeight - 4;
-
-    eventsHtml += `
-      <div class="agenda-event" data-appt-id="${appt.id}"
-           style="top:${top}px; height:${height}px; background:${appt.color || '#0d9488'};">
-        <div class="event-time">${appt.heure} — ${addMinutes(appt.heure, appt.duree)}</div>
-        <div class="event-name">${escHtml(appt.patientName)}</div>
-        <div class="event-motif">${escHtml(appt.motif)}</div>
+  if (appointments.length === 0) {
+    eventsHtml = `
+      <div class="empty-state" style="padding:60px 20px;">
+        <i class="fas fa-calendar" style="font-size:3rem; color:var(--border-color-light);"></i>
+        <p style="margin-top:16px; color:var(--text-muted); font-weight:500;">Aucun patient prévu pour ce jour.</p>
       </div>
     `;
-  });
+  } else {
+    eventsHtml = '<div style="display:flex; flex-direction:column; gap:12px; padding:20px;">';
+    appointments.forEach(appt => {
+      eventsHtml += `
+        <div class="card agenda-event-card" data-appt-id="${appt.id}"
+             style="border-left:4px solid ${appt.color || 'var(--primary)'}; padding:16px 20px; cursor:pointer; transition:all 0.2s ease;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div>
+              <div style="font-weight:700; font-size:1.15rem; color:var(--text-dark);">${escHtml(appt.patientName)}</div>
+              <div style="color:var(--text-muted); font-size:0.9rem; margin-top:6px; display:flex; align-items:center; gap:6px;">
+                <i class="fas fa-stethoscope"></i> ${escHtml(appt.motif)}
+              </div>
+            </div>
+            <div style="width:40px; height:40px; border-radius:50%; background:var(--bg-body); display:flex; align-items:center; justify-content:center; color:var(--primary);">
+              <i class="fas fa-chevron-right"></i>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+    eventsHtml += '</div>';
+  }
 
   return `
-    <div class="agenda-grid">
-      <div class="agenda-time-col">${timeSlotsHtml}</div>
-      <div class="agenda-content-col" style="position:relative;">
-        ${contentSlotsHtml}
-        ${eventsHtml}
-      </div>
+    <div style="background:white; border-radius:var(--border-radius); box-shadow:var(--shadow-card); min-height:400px;">
+      ${eventsHtml}
     </div>
-    <p class="text-muted text-sm mt-1">${appointments.length} rendez-vous</p>
+    <p class="text-muted text-sm mt-2" style="text-align:right;">${appointments.length} rendez-vous</p>
   `;
 }
 
@@ -218,16 +225,122 @@ function escHtml(str) {
   return div.innerHTML;
 }
 
+function generateMiniCalendar(year, month, selectedDateStr) {
+  const monthNames = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+  const dayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const prevLastDay = new Date(year, month, 0);
+  
+  let firstDayOfWeek = firstDay.getDay(); 
+  firstDayOfWeek = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1; 
+  
+  let html = `
+    <div style="padding:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+        <button class="btn btn-ghost btn-sm" id="mcPrevBtn" style="color:var(--text-muted);"><i class="fas fa-chevron-left"></i></button>
+        <span style="font-weight:600;font-size:0.95rem;">${monthNames[month]} ${year}</span>
+        <button class="btn btn-ghost btn-sm" id="mcNextBtn" style="color:var(--text-muted);"><i class="fas fa-chevron-right"></i></button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(7, 1fr);gap:4px;text-align:center;margin-bottom:12px;">
+        ${dayNames.map(d => `<div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);">${d}</div>`).join('')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(7, 1fr);gap:4px;text-align:center;row-gap:8px;">
+  `;
+  
+  for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+    const d = prevLastDay.getDate() - i;
+    html += `<div style="padding:8px 0;font-size:0.85rem;color:var(--border-color-light);">${d}</div>`;
+  }
+  
+  const todayStr = new Date().toISOString().split('T')[0];
+  const allAppts = getAppointments();
+  
+  for (let i = 1; i <= lastDay.getDate(); i++) {
+    const dateStr = `${year}-${String(month+1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+    const isSelected = dateStr === selectedDateStr;
+    const isTodayFlag = dateStr === todayStr;
+    const hasAppt = allAppts.some(a => a.date === dateStr);
+    
+    let baseStyle = "padding:8px 0;font-size:0.9rem;border-radius:6px;cursor:pointer;position:relative;transition:all 0.2s;";
+    if (isSelected) {
+      baseStyle += "background:var(--primary);color:white;font-weight:600;";
+    } else if (isTodayFlag) {
+      baseStyle += "color:var(--primary);font-weight:700;";
+    } else {
+      baseStyle += "color:var(--text-dark);";
+    }
+    
+    html += `
+      <div class="mc-day" data-date="${dateStr}" style="${baseStyle}">
+        ${i}
+        ${hasAppt && !isSelected ? `<div style="width:4px;height:4px;background:var(--success);border-radius:50%;position:absolute;bottom:2px;left:50%;transform:translateX(-50%);"></div>` : ''}
+        ${hasAppt && isSelected ? `<div style="width:4px;height:4px;background:white;border-radius:50%;position:absolute;bottom:2px;left:50%;transform:translateX(-50%);"></div>` : ''}
+      </div>
+    `;
+  }
+  
+  const totalCells = firstDayOfWeek + lastDay.getDate();
+  const nextDaysToDisplay = (totalCells % 7 === 0) ? 0 : 7 - (totalCells % 7);
+  for (let i = 1; i <= nextDaysToDisplay; i++) {
+    html += `<div style="padding:8px 0;font-size:0.85rem;color:var(--border-color-light);">${i}</div>`;
+  }
+  
+  html += `
+      </div>
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border-color-light);">
+        <button class="btn btn-primary btn-sm w-100" id="mcTodayBtn" style="background:rgba(13,148,136,0.1);color:var(--primary);border:none;font-weight:600;">Aujourd'hui</button>
+      </div>
+    </div>
+  `;
+  return html;
+}
+
 export function initAgenda(navigateFn) {
   let currentDate = new Date().toISOString().split('T')[0];
 
+  let mcYear = new Date().getFullYear();
+  let mcMonth = new Date().getMonth();
+
+  function refreshMiniCalendar() {
+    const container = document.getElementById('miniCalendarContainer');
+    if (!container) return;
+    container.innerHTML = generateMiniCalendar(mcYear, mcMonth, currentDate);
+    
+    document.getElementById('mcPrevBtn')?.addEventListener('click', () => {
+      mcMonth--; if (mcMonth < 0) { mcMonth = 11; mcYear--; }
+      refreshMiniCalendar();
+    });
+    document.getElementById('mcNextBtn')?.addEventListener('click', () => {
+      mcMonth++; if (mcMonth > 11) { mcMonth = 0; mcYear++; }
+      refreshMiniCalendar();
+    });
+    document.getElementById('mcTodayBtn')?.addEventListener('click', () => {
+      mcYear = new Date().getFullYear();
+      mcMonth = new Date().getMonth();
+      refreshView(new Date().toISOString().split('T')[0]);
+    });
+    container.querySelectorAll('.mc-day').forEach(el => {
+      el.addEventListener('click', () => {
+        const d = new Date(el.dataset.date);
+        mcYear = d.getFullYear();
+        mcMonth = d.getMonth();
+        refreshView(el.dataset.date);
+      });
+    });
+  }
+
   function refreshView(dateStr) {
     currentDate = dateStr;
+    const d = new Date(dateStr);
+    mcYear = d.getFullYear();
+    mcMonth = d.getMonth();
     document.getElementById('agendaDateLabel').textContent = getWeekRange(dateStr);
     document.getElementById('agendaGridContainer').innerHTML = renderAgendaGrid(dateStr);
     document.getElementById('weekTabs').innerHTML = generateWeekTabs(dateStr);
     bindDayTabs();
     bindEvents();
+    refreshMiniCalendar();
   }
 
   function bindDayTabs() {
@@ -237,7 +350,7 @@ export function initAgenda(navigateFn) {
   }
 
   function bindEvents() {
-    document.querySelectorAll('.agenda-event').forEach(ev => {
+    document.querySelectorAll('.agenda-event-card').forEach(ev => {
       ev.addEventListener('click', () => {
         const apptId = parseInt(ev.dataset.apptId);
         const appts = getAppointments();
@@ -296,7 +409,7 @@ export function initAgenda(navigateFn) {
     });
 
     document.getElementById('apptCancelBtn').addEventListener('click', closeModal);
-    document.getElementById('apptSaveBtn').addEventListener('click', () => {
+    document.getElementById('apptSaveBtn').addEventListener('click', async () => {
       const patientId = parseInt(document.getElementById('apptPatient').value);
       const patient = patients.find(p => p.id === patientId);
       const date = document.getElementById('apptDate').value;
@@ -304,10 +417,11 @@ export function initAgenda(navigateFn) {
       const duree = parseInt(document.getElementById('apptDuration').value);
       const motif = document.getElementById('apptMotif').value.trim();
 
-      addAppointment({
-        patientId,
-        patientName: `${patient.firstname} ${patient.lastname}`,
-        date, heure, duree,
+      await addAppointment({
+        patient_id: patientId,
+        date,
+        time: heure,
+        duration: duree,
         type: 'Consultation',
         motif: motif || 'Consultation',
         color: '#0d9488',
@@ -321,4 +435,5 @@ export function initAgenda(navigateFn) {
 
   bindDayTabs();
   bindEvents();
+  refreshMiniCalendar();
 }

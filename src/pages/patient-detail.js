@@ -1,11 +1,13 @@
 // Dr.Khalid.MED - Patient Detail Page
-import { getPatient, getPatients, updatePatient, addConsultation, deletePatient, canAccess, isDoctor } from '../utils/store.js';
+import { getPatient, getPatients, updatePatient, addConsultation, deletePatient, canAccess, isDoctor, fetchPatients } from '../utils/store.js';
 import { showModal, closeModal, showToast } from '../components/modal.js';
+import { mockQueue } from './queue.js';
 
 function calcAge(bd) { const t = new Date(), b = new Date(bd); let a = t.getFullYear()-b.getFullYear(); if (t.getMonth()<b.getMonth()||(t.getMonth()===b.getMonth()&&t.getDate()<b.getDate())) a--; return a; }
 function fmtDate(s) { if(!s) return ''; return new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}); }
 function ageDetail(bd) { const t=new Date(),b=new Date(bd); let y=t.getFullYear()-b.getFullYear(),m=t.getMonth()-b.getMonth(),d=t.getDate()-b.getDate(); if(d<0){m--;d+=30;}if(m<0){y--;m+=12;} return `${y}A ${m}M ${d}J`; }
 function esc(s) { if(!s)return''; const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function toArr(v) { if (Array.isArray(v)) return v; if (v && typeof v === 'string') { try { const parsed = JSON.parse(v); if (Array.isArray(parsed)) return parsed; } catch(e) {} return v.split(',').map(s=>s.trim()).filter(Boolean); } return []; }
 
 export function renderPatientDetail(patientId) {
   const p = getPatient(patientId);
@@ -75,7 +77,7 @@ export function renderPatientDetail(patientId) {
             <div class="patient-info-section">
               <h3><i class="fas fa-heartbeat"></i> Informations médicales</h3>
               <div class="info-row"><span class="info-label">Groupe sanguin</span><span class="info-value">${p.groupeSanguin ? `<span class="badge badge-danger">${esc(p.groupeSanguin)}</span>` : '—'}</span></div>
-              <div class="info-row"><span class="info-label">Allergies</span><span class="info-value">${p.allergies && p.allergies.length > 0 ? p.allergies.map(a => `<span class="badge badge-warning" style="font-size:0.7rem;">${esc(a)}</span>`).join(' ') : '—'}</span></div>
+              <div class="info-row"><span class="info-label">Allergies</span><span class="info-value">${toArr(p.allergies).length > 0 ? toArr(p.allergies).map(a => `<span class="badge badge-warning" style="font-size:0.7rem;">${esc(a)}</span>`).join(' ') : '—'}</span></div>
               <div class="info-row"><span class="info-label">ALD</span><span class="info-value">${p.ald ? `<span class="badge badge-orange">${esc(p.ald)}</span>` : '—'}</span></div>
               <p class="text-muted text-sm mt-1"><i class="fas fa-info-circle"></i> Voir l'onglet "Antécédents" pour les allergies, conditions chroniques et historique médical</p>
             </div>
@@ -112,7 +114,7 @@ export function renderPatientDetail(patientId) {
             <div class="card">
               <div class="card-header"><i class="fas fa-notes-medical text-muted mr-1"></i> Antécédents</div>
               <div class="card-body">
-                ${p.atcd && p.atcd.length > 0 ? `<ul style="list-style:none;padding:0;">${p.atcd.map(a => `<li style="padding:8px 0;border-bottom:1px solid var(--border-color-light);display:flex;align-items:center;gap:8px;"><i class="fas fa-circle" style="font-size:0.4rem;color:var(--primary);"></i>${esc(a)}</li>`).join('')}</ul>` : '<p class="text-muted text-sm">Aucun antécédent</p>'}
+                ${toArr(p.atcd).length > 0 ? `<ul style="list-style:none;padding:0;">${toArr(p.atcd).map(a => `<li style="padding:8px 0;border-bottom:1px solid var(--border-color-light);display:flex;align-items:center;gap:8px;"><i class="fas fa-circle" style="font-size:0.4rem;color:var(--primary);"></i>${esc(a)}</li>`).join('')}</ul>` : '<p class="text-muted text-sm">Aucun antécédent</p>'}
                 <button class="btn btn-outline btn-sm mt-1" id="addAtcdBtn"><i class="fas fa-plus"></i> Ajouter ATCD</button>
               </div>
             </div>
@@ -127,7 +129,7 @@ export function renderPatientDetail(patientId) {
           <div class="card mt-2">
             <div class="card-header"><i class="fas fa-allergies text-muted mr-1"></i> Allergies</div>
             <div class="card-body">
-              ${p.allergies && p.allergies.length > 0 ? `<div class="d-flex gap-1 flex-wrap">${p.allergies.map(a => `<span class="tag tag-danger"><i class="fas fa-exclamation-triangle"></i> ${esc(a)}</span>`).join('')}</div>` : '<p class="text-muted text-sm">Aucune allergie connue</p>'}
+              ${toArr(p.allergies).length > 0 ? `<div class="d-flex gap-1 flex-wrap">${toArr(p.allergies).map(a => `<span class="tag tag-danger"><i class="fas fa-exclamation-triangle"></i> ${esc(a)}</span>`).join('')}</div>` : '<p class="text-muted text-sm">Aucune allergie connue</p>'}
               <button class="btn btn-outline btn-sm mt-1" id="addAllergyBtn"><i class="fas fa-plus"></i> Ajouter allergie</button>
             </div>
           </div>
@@ -151,32 +153,39 @@ export function renderPatientDetail(patientId) {
 
         <!-- Tab: Ordonnances -->
         <div class="tab-content" id="tab-ordonnances">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;"><i class="fas fa-pills" style="color:var(--primary);"></i> Ordonnances</h3>
+            <button class="btn btn-primary btn-sm" id="newOrdonnanceBtn"><i class="fas fa-plus"></i> Nouvelle ordonnance</button>
+          </div>
           ${p.consultations && p.consultations.filter(c=>c.type==='Ordonnance').length > 0 ? `
           <div class="timeline">${p.consultations.filter(c=>c.type==='Ordonnance').map(c => `
             <div class="timeline-item">
               <div class="d-flex align-center gap-1">
                 <span class="badge badge-success">Ordonnance</span>
                 <span class="timeline-date">${fmtDate(c.date)}</span>
-                <span class="ml-auto"><button class="btn btn-ghost btn-sm" title="Imprimer"><i class="fas fa-print"></i></button><button class="btn btn-ghost btn-sm" title="Rééditer"><i class="fas fa-redo"></i></button></span>
-              </div>
-              <div class="timeline-title">${esc(c.titre)}</div>
-              <div class="timeline-content">${esc(c.contenu)}</div>
-            </div>`).join('')}</div>` : `<div class="empty-state"><i class="fas fa-pills"></i><p>Aucune ordonnance</p></div>`}
-        </div>
-
-        <!-- Tab: Courriers -->
-        <div class="tab-content" id="tab-courriers">
-          ${p.consultations && p.consultations.filter(c=>c.type==='Courrier').length > 0 ? `
-          <div class="timeline">${p.consultations.filter(c=>c.type==='Courrier').map(c => `
-            <div class="timeline-item">
-              <div class="d-flex align-center gap-1">
-                <span class="badge badge-warning">Courrier</span>
-                <span class="timeline-date">${fmtDate(c.date)}</span>
                 <span class="ml-auto"><button class="btn btn-ghost btn-sm" title="Imprimer"><i class="fas fa-print"></i></button></span>
               </div>
               <div class="timeline-title">${esc(c.titre)}</div>
               <div class="timeline-content">${esc(c.contenu)}</div>
-            </div>`).join('')}</div>` : `<div class="empty-state"><i class="fas fa-file-signature"></i><p>Aucun courrier ou certificat</p></div>`}
+            </div>`).join('')}</div>` : `<div class="empty-state"><i class="fas fa-pills"></i><p>Aucune ordonnance — cliquez "Nouvelle ordonnance" pour en créer une</p></div>`}
+        </div>
+
+        <!-- Tab: Courriers / Certificats -->
+        <div class="tab-content" id="tab-courriers">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;"><i class="fas fa-file-signature" style="color:var(--warning);"></i> Certificats médicaux</h3>
+            <button class="btn btn-primary btn-sm" id="newCertificatBtn"><i class="fas fa-plus"></i> Nouveau certificat</button>
+          </div>
+          ${p.consultations && p.consultations.filter(c=>c.type==='Certificat').length > 0 ? `
+          <div class="timeline">${p.consultations.filter(c=>c.type==='Certificat').map(c => `
+            <div class="timeline-item">
+              <div class="d-flex align-center gap-1">
+                <span class="badge badge-warning">Certificat</span>
+                <span class="timeline-date">${fmtDate(c.date)}</span>
+              </div>
+              <div class="timeline-title">${esc(c.titre)}</div>
+              <div class="timeline-content">${esc(c.contenu)}</div>
+            </div>`).join('')}</div>` : `<div class="empty-state"><i class="fas fa-file-signature"></i><p>Aucun certificat — cliquez "Nouveau certificat" pour en créer un</p></div>`}
         </div>
 
         <!-- Tab: Documents -->
@@ -255,6 +264,8 @@ export function initPatientDetail(patientId, navigateFn) {
 
   // Add to queue
   document.getElementById('addToQueueBtn')?.addEventListener('click', () => {
+    const p = getPatient(patientId);
+    mockQueue.push({ name: `${p.firstname} ${p.lastname}`, status: 'attente', waitMin: 0, priority: 'normal', motif: 'Consultation' });
     showToast('Patient ajouté à la file d\'attente', 'success');
   });
 
@@ -434,8 +445,16 @@ export function initPatientDetail(patientId, navigateFn) {
       wide: true,
     });
     document.getElementById('editCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('editSaveBtn')?.addEventListener('click', () => {
-      updatePatient(patientId, { lastname:document.getElementById('editLastname').value.trim(), firstname:document.getElementById('editFirstname').value.trim(), personalEmail:document.getElementById('editEmail').value.trim(), homePhone:document.getElementById('editHomePhone').value.trim(), mobilePhone:document.getElementById('editMobilePhone').value.trim(), street:document.getElementById('editStreet').value.trim(), postalCodePerso:document.getElementById('editPostal').value.trim(), city:document.getElementById('editCity').value.trim(), notes:document.getElementById('editNotes').value.trim() });
+    document.getElementById('editSaveBtn')?.addEventListener('click', async () => {
+      await updatePatient(patientId, {
+        firstname: document.getElementById('editFirstname').value.trim(),
+        lastname: document.getElementById('editLastname').value.trim(),
+        email: document.getElementById('editEmail').value.trim(),
+        phone: (document.getElementById('editMobilePhone')?.value || document.getElementById('editHomePhone')?.value || '').trim(),
+        address: document.getElementById('editStreet').value.trim(),
+        notes: document.getElementById('editNotes').value.trim()
+      });
+      await fetchPatients();
       closeModal(); showToast('Patient mis à jour', 'success'); navigateFn('patient/'+patientId);
     });
   });
@@ -448,7 +467,7 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="delCancelBtn">Annuler</button><button class="btn btn-danger" id="delConfirmBtn"><i class="fas fa-trash"></i> Supprimer</button>`,
     });
     document.getElementById('delCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('delConfirmBtn')?.addEventListener('click', () => { deletePatient(patientId); closeModal(); showToast('Patient supprimé','danger'); navigateFn('patients'); });
+    document.getElementById('delConfirmBtn')?.addEventListener('click', async () => { await deletePatient(patientId); closeModal(); showToast('Patient supprimé','danger'); navigateFn('patients'); });
   });
 
   // New consultation
@@ -463,10 +482,10 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="consultCancelBtn">Annuler</button><button class="btn btn-primary" id="consultSaveBtn"><i class="fas fa-save"></i> Enregistrer</button>`,
     });
     document.getElementById('consultCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('consultSaveBtn')?.addEventListener('click', () => {
+    document.getElementById('consultSaveBtn')?.addEventListener('click', async () => {
       const titre = document.getElementById('consultTitle').value.trim();
       if (!titre) { showToast('Le titre est obligatoire', 'warning'); return; }
-      addConsultation(patientId, { titre, contenu: document.getElementById('consultContent').value.trim(), type: document.getElementById('consultType').value });
+      await addConsultation(patientId, { titre, contenu: document.getElementById('consultContent').value.trim(), type: document.getElementById('consultType').value, date: new Date().toISOString().split('T')[0] });
       closeModal(); showToast('Consultation enregistrée','success'); navigateFn('patient/'+patientId);
     });
   });
@@ -483,8 +502,9 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="bioCancelBtn">Annuler</button><button class="btn btn-primary" id="bioSaveBtn"><i class="fas fa-save"></i> Enregistrer</button>`,
     });
     document.getElementById('bioCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('bioSaveBtn')?.addEventListener('click', () => {
-      updatePatient(patientId, { poids: parseFloat(document.getElementById('bioPoids').value)||null, taille: parseFloat(document.getElementById('bioTaille').value)||null, tension: document.getElementById('bioTension').value.trim()||null });
+    document.getElementById('bioSaveBtn')?.addEventListener('click', async () => {
+      await updatePatient(patientId, { poids: parseFloat(document.getElementById('bioPoids').value)||null, taille: parseFloat(document.getElementById('bioTaille').value)||null, tension: document.getElementById('bioTension').value.trim()||null });
+      await fetchPatients();
       closeModal(); showToast('Mesures enregistrées', 'success'); navigateFn('patient/'+patientId);
     });
   });
@@ -497,12 +517,14 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="allergyCancelBtn">Annuler</button><button class="btn btn-primary" id="allergySaveBtn"><i class="fas fa-save"></i> Ajouter</button>`,
     });
     document.getElementById('allergyCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('allergySaveBtn')?.addEventListener('click', () => {
+    document.getElementById('allergySaveBtn')?.addEventListener('click', async () => {
       const allergy = document.getElementById('newAllergy').value.trim();
       if (!allergy) return;
       const p = getPatient(patientId);
-      const allergies = [...(p.allergies||[]), allergy];
-      updatePatient(patientId, { allergies });
+      const existing = Array.isArray(p.allergies) ? p.allergies : (p.allergies ? [p.allergies] : []);
+      const allergies = [...existing, allergy];
+      await updatePatient(patientId, { allergies });
+      await fetchPatients();
       closeModal(); showToast('Allergie ajoutée','success'); navigateFn('patient/'+patientId);
     });
   });
@@ -515,12 +537,14 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="atcdCancelBtn">Annuler</button><button class="btn btn-primary" id="atcdSaveBtn"><i class="fas fa-save"></i> Ajouter</button>`,
     });
     document.getElementById('atcdCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('atcdSaveBtn')?.addEventListener('click', () => {
+    document.getElementById('atcdSaveBtn')?.addEventListener('click', async () => {
       const atcd = document.getElementById('newAtcd').value.trim();
       if (!atcd) return;
       const p = getPatient(patientId);
-      const list = [...(p.atcd||[]), atcd];
-      updatePatient(patientId, { atcd: list });
+      const existing = Array.isArray(p.atcd) ? p.atcd : (p.atcd ? [p.atcd] : []);
+      const list = [...existing, atcd];
+      await updatePatient(patientId, { atcd: list });
+      await fetchPatients();
       closeModal(); showToast('Antécédent ajouté','success'); navigateFn('patient/'+patientId);
     });
   });
@@ -533,9 +557,361 @@ export function initPatientDetail(patientId, navigateFn) {
       footer: `<button class="btn btn-ghost" id="aldCancelBtn">Annuler</button><button class="btn btn-primary" id="aldSaveBtn"><i class="fas fa-save"></i> Déclarer</button>`,
     });
     document.getElementById('aldCancelBtn')?.addEventListener('click', closeModal);
-    document.getElementById('aldSaveBtn')?.addEventListener('click', () => {
-      updatePatient(patientId, { ald: document.getElementById('newAld').value });
+    document.getElementById('aldSaveBtn')?.addEventListener('click', async () => {
+      await updatePatient(patientId, { ald: document.getElementById('newAld').value });
+      await fetchPatients();
       closeModal(); showToast('ALD déclarée','success'); navigateFn('patient/'+patientId);
+    });
+  });
+
+  // --- Ordonnance (Prescription) ---
+  document.getElementById('newOrdonnanceBtn')?.addEventListener('click', () => {
+    const p = getPatient(patientId);
+    const today = new Date().toISOString().split('T')[0];
+
+    showModal({
+      title: 'Nouvelle ordonnance',
+      wide: true,
+      body: `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;color:var(--text-secondary);">
+          <i class="fas fa-pills" style="color:var(--primary);"></i>
+          <span style="font-weight:600;">Patient : ${esc(p.firstname)} ${esc(p.lastname)}</span>
+          <span class="text-muted text-sm" style="margin-left:auto;">Date : ${today}</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Diagnostic / Motif</label>
+          <input type="text" class="form-control" id="ordDiagnosis" placeholder="Ex: Angine bactérienne, Hypertension..." />
+        </div>
+        <div id="ordMedicationLines">
+          <div class="ord-line" style="display:flex;gap:8px;margin-bottom:8px;align-items:end;">
+            <div style="flex:2;"><label class="form-label">Médicament</label><input type="text" class="form-control ord-med" placeholder="Ex: Amoxicilline 1g" /></div>
+            <div style="flex:2;"><label class="form-label">Posologie</label><input type="text" class="form-control ord-pos" placeholder="Ex: 1 cp x 3/jour pendant 7 jours" /></div>
+            <div style="flex:0;"><button class="btn btn-ghost btn-sm ord-remove" style="color:var(--danger);margin-bottom:4px;" title="Supprimer"><i class="fas fa-times"></i></button></div>
+          </div>
+        </div>
+        <button class="btn btn-outline btn-sm" id="ordAddLine" style="margin-bottom:16px;"><i class="fas fa-plus"></i> Ajouter un médicament</button>
+        <div class="form-group">
+          <label class="form-label">Notes complémentaires</label>
+          <textarea class="form-control" id="ordNotes" rows="2" placeholder="Régime, repos, contrôle à prévoir..."></textarea>
+        </div>
+      `,
+      footer: `
+        <button class="btn btn-ghost" id="ordCancelBtn">Annuler</button>
+        <button class="btn btn-primary" id="ordPrintBtn"><i class="fas fa-print"></i> Imprimer l'ordonnance</button>
+      `,
+    });
+
+    // Add medication line
+    document.getElementById('ordAddLine')?.addEventListener('click', () => {
+      const container = document.getElementById('ordMedicationLines');
+      const line = document.createElement('div');
+      line.className = 'ord-line';
+      line.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:end;';
+      line.innerHTML = `
+        <div style="flex:2;"><input type="text" class="form-control ord-med" placeholder="Médicament" /></div>
+        <div style="flex:2;"><input type="text" class="form-control ord-pos" placeholder="Posologie" /></div>
+        <div style="flex:0;"><button class="btn btn-ghost btn-sm ord-remove" style="color:var(--danger);margin-bottom:4px;" title="Supprimer"><i class="fas fa-times"></i></button></div>
+      `;
+      container.appendChild(line);
+      line.querySelector('.ord-remove').addEventListener('click', () => line.remove());
+    });
+
+    // Remove line buttons
+    document.querySelectorAll('.ord-remove').forEach(btn => btn.addEventListener('click', () => btn.closest('.ord-line').remove()));
+
+    document.getElementById('ordCancelBtn')?.addEventListener('click', closeModal);
+
+    // Print prescription
+    document.getElementById('ordPrintBtn')?.addEventListener('click', async () => {
+      const diagnosis = document.getElementById('ordDiagnosis').value.trim();
+      const notes = document.getElementById('ordNotes').value.trim();
+      const meds = [];
+      document.querySelectorAll('.ord-line').forEach(line => {
+        const med = line.querySelector('.ord-med')?.value.trim();
+        const pos = line.querySelector('.ord-pos')?.value.trim();
+        if (med) meds.push({ med, pos: pos || '' });
+      });
+
+      if (meds.length === 0) {
+        showToast('Ajoutez au moins un médicament', 'warning');
+        return;
+      }
+
+      const printDate = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+      const patientAge = Math.floor((new Date() - new Date(p.birthdate)) / (365.25 * 24 * 60 * 60 * 1000));
+
+      const printWindow = window.open('', '_blank', 'width=800,height=1100');
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html><head>
+          <title>Ordonnance — ${p.firstname} ${p.lastname}</title>
+          <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+          <style>
+            @page { size: A4; margin: 15mm 20mm; }
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body { font-family: 'Inter', 'Segoe UI', sans-serif; color: #1a1a2e; background: white; padding: 40px 50px; position: relative; }
+            body::before { content: '\\2695'; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 300px; color: rgba(13, 148, 136, 0.03); z-index: 0; pointer-events: none; }
+            .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 18px; margin-bottom: 20px; border-bottom: 3px solid #0d9488; position: relative; z-index: 1; }
+            .header::after { content: ''; position: absolute; bottom: -3px; left: 0; width: 80px; height: 3px; background: #065f46; }
+            .doctor-info { max-width: 55%; }
+            .doctor-name { font-family: 'Playfair Display', serif; font-size: 1.5rem; font-weight: 700; color: #0d9488; margin-bottom: 2px; }
+            .doctor-speciality { font-size: 0.82rem; color: #444; font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
+            .doctor-detail { font-size: 0.75rem; color: #777; line-height: 1.7; }
+            .doctor-detail i { margin-right: 4px; color: #0d9488; }
+            .date-info { text-align: right; font-size: 0.85rem; color: #555; }
+            .date-value { font-weight: 600; font-size: 1rem; color: #1a1a2e; }
+            .title-bar { text-align: center; margin: 24px 0 20px; position: relative; z-index: 1; }
+            .title-bar h2 { font-family: 'Playfair Display', serif; font-size: 1.2rem; letter-spacing: 4px; text-transform: uppercase; color: #0d9488; border: 2px solid #0d9488; display: inline-block; padding: 8px 36px; border-radius: 3px; position: relative; }
+            .rx-symbol { font-family: 'Playfair Display', serif; font-size: 2.5rem; font-weight: 700; color: #0d9488; position: absolute; left: -30px; top: -8px; }
+            .patient-bar { display: flex; justify-content: space-between; background: linear-gradient(135deg, #f0fdfa 0%, #f8fffe 100%); border: 1px solid #ccfbf1; border-left: 4px solid #0d9488; border-radius: 4px; padding: 14px 18px; margin-bottom: 24px; font-size: 0.88rem; position: relative; z-index: 1; }
+            .patient-bar strong { color: #0d9488; font-weight: 600; }
+            .rx-list { margin: 0 0 24px 0; position: relative; z-index: 1; }
+            .rx-item { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; border-bottom: 1px dashed #e0e0e0; }
+            .rx-item:last-child { border-bottom: none; }
+            .rx-num { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #0d9488, #065f46); color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; flex-shrink: 0; margin-top: 2px; box-shadow: 0 2px 4px rgba(13,148,136,0.3); }
+            .rx-med { font-weight: 600; font-size: 1.02rem; color: #1a1a2e; }
+            .rx-pos { font-size: 0.85rem; color: #666; margin-top: 3px; font-style: italic; padding-left: 2px; }
+            .notes-section { background: #fffdf5; border: 1px solid #f0e6c8; border-left: 4px solid #eab308; border-radius: 4px; padding: 12px 16px; margin-bottom: 24px; font-size: 0.85rem; color: #666; position: relative; z-index: 1; }
+            .notes-section strong { color: #b45309; }
+            .diagnosis-section { margin-bottom: 20px; font-size: 0.92rem; padding: 10px 14px; background: #f0fdfa; border-radius: 4px; border-left: 4px solid #14b8a6; position: relative; z-index: 1; }
+            .diagnosis-section strong { color: #0d9488; }
+            .footer { margin-top: 40px; padding-top: 20px; display: flex; justify-content: space-between; align-items: flex-end; position: relative; z-index: 1; }
+            .stamp-area { text-align: center; }
+            .stamp-area .stamp-box { width: 180px; height: 80px; border: 2px dashed #ccc; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #bbb; font-size: 0.7rem; margin-bottom: 6px; }
+            .signature { text-align: center; }
+            .signature-line { width: 200px; border-top: 2px solid #333; margin-top: 60px; padding-top: 8px; font-size: 0.78rem; color: #555; font-weight: 500; }
+            .legal { font-size: 0.6rem; color: #aaa; text-align: center; margin-top: 30px; border-top: 1px solid #eee; padding-top: 8px; position: relative; z-index: 1; }
+            @media print { body { padding: 0 20px; } body::before { position: absolute; } }
+          </style>
+        </head><body>
+          <div class="header">
+            <div class="doctor-info">
+              <div class="doctor-name">Dr. Khalid</div>
+              <div class="doctor-speciality">Médecine Générale</div>
+              <div class="doctor-detail">
+                Cabinet Médical Dr. Khalid<br>
+                Khouribga, Maroc<br>
+                Tél: 05 23 XX XX XX
+              </div>
+            </div>
+            <div class="date-info">
+              <div class="date-value">${printDate}</div>
+              <div style="margin-top:4px;font-style:italic;">Khouribga</div>
+            </div>
+          </div>
+
+          <div class="title-bar"><h2><span class="rx-symbol">℞</span>Ordonnance Médicale</h2></div>
+
+          <div class="patient-bar">
+            <div><strong>Patient :</strong> ${p.firstname} ${p.lastname}</div>
+            <div><strong>Âge :</strong> ${patientAge} ans</div>
+            <div><strong>Sexe :</strong> ${p.administrativeGenderCode === 'F' ? 'Féminin' : 'Masculin'}</div>
+          </div>
+
+          ${diagnosis ? `<div class="diagnosis-section"><strong>Diagnostic / Motif :</strong> ${diagnosis}</div>` : ''}
+
+          <div class="rx-list">
+            ${meds.map((m, i) => `
+              <div class="rx-item">
+                <div class="rx-num">${i + 1}</div>
+                <div>
+                  <div class="rx-med">${m.med}</div>
+                  ${m.pos ? `<div class="rx-pos">↳ ${m.pos}</div>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          ${notes ? `<div class="notes-section"><strong>⚠ Notes :</strong> ${notes}</div>` : ''}
+
+          <div class="footer">
+            <div class="stamp-area">
+              <div class="stamp-box">Cachet</div>
+            </div>
+            <div class="signature">
+              <div class="signature-line">Signature du médecin</div>
+            </div>
+          </div>
+
+          <div class="legal">
+            Ce document est une ordonnance médicale établie par Dr. Khalid — Cabinet Médical, Khouribga.
+            Toute modification ou falsification est passible de poursuites judiciaires.
+          </div>
+
+          <script>window.onload = function() { window.print(); }<\/script>
+        </body></html>
+      `);
+      printWindow.document.close();
+
+      // Save ordonnance to database
+      const medList = meds.map((m, i) => `${i+1}. ${m.med}${m.pos ? ' — ' + m.pos : ''}`).join('\n');
+      await addConsultation(patientId, {
+        titre: diagnosis || 'Ordonnance médicale',
+        contenu: medList + (notes ? '\n\nNotes: ' + notes : ''),
+        type: 'Ordonnance',
+        date: new Date().toISOString().split('T')[0]
+      });
+
+      closeModal();
+      showToast('Ordonnance enregistrée et imprimée', 'success');
+      navigateFn('patient/'+patientId);
+    });
+  });
+
+  // --- Certificat médical ---
+  document.getElementById('newCertificatBtn')?.addEventListener('click', () => {
+    const p = getPatient(patientId);
+    const today = new Date().toISOString().split('T')[0];
+    const patientAge = calcAge(p.birthdate);
+
+    showModal({
+      title: 'Nouveau certificat médical',
+      wide: true,
+      body: `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;color:var(--text-secondary);">
+          <i class="fas fa-file-signature" style="color:var(--warning);"></i>
+          <span style="font-weight:600;">Patient : ${esc(p.firstname)} ${esc(p.lastname)} — ${patientAge} ans</span>
+          <span class="text-muted text-sm" style="margin-left:auto;">Date : ${today}</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Type de certificat</label>
+          <select class="form-control" id="certType">
+            <option value="aptitude">Certificat d'aptitude</option>
+            <option value="repos">Certificat de repos médical</option>
+            <option value="medical">Certificat médical simple</option>
+            <option value="sport">Certificat d'aptitude au sport</option>
+          </select>
+        </div>
+        <div class="form-group" id="certReposGroup" style="display:none;">
+          <label class="form-label">Durée du repos (jours)</label>
+          <input type="number" class="form-control" id="certReposDays" value="3" min="1" max="365" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Observations / Motif</label>
+          <textarea class="form-control" id="certContent" rows="3" placeholder="Observations cliniques, motif du certificat..."></textarea>
+        </div>
+      `,
+      footer: `
+        <button class="btn btn-ghost" id="certCancelBtn">Annuler</button>
+        <button class="btn btn-primary" id="certPrintBtn"><i class="fas fa-print"></i> Imprimer le certificat</button>
+      `,
+    });
+
+    // Show/hide repos days field
+    document.getElementById('certType')?.addEventListener('change', (e) => {
+      document.getElementById('certReposGroup').style.display = e.target.value === 'repos' ? 'block' : 'none';
+    });
+
+    document.getElementById('certCancelBtn')?.addEventListener('click', closeModal);
+
+    document.getElementById('certPrintBtn')?.addEventListener('click', async () => {
+      const certType = document.getElementById('certType').value;
+      const certContent = document.getElementById('certContent').value.trim();
+      const reposDays = parseInt(document.getElementById('certReposDays')?.value) || 3;
+      const printDate = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+      const patientGender = p.administrativeGenderCode === 'F';
+      const civilite = patientGender ? 'Mme' : 'M.';
+      const pronom = patientGender ? 'elle' : 'il';
+
+      let certTitle = '';
+      let certBody = '';
+
+      switch(certType) {
+        case 'aptitude':
+          certTitle = "CERTIFICAT D'APTITUDE";
+          certBody = `Je soussigné, Dr. Khalid, Docteur en Médecine, certifie avoir examiné ce jour ${civilite} <strong>${p.firstname} ${p.lastname}</strong>, né${patientGender ? 'e' : ''} le ${fmtDate(p.birthdate)}, et que son état de santé est compatible avec l'exercice de ses fonctions professionnelles.${certContent ? '<br><br><strong>Observations :</strong> ' + certContent : ''}`;
+          break;
+        case 'repos':
+          certTitle = "CERTIFICAT DE REPOS MÉDICAL";
+          const startDate = new Date();
+          const endDate = new Date(startDate.getTime() + reposDays * 24 * 60 * 60 * 1000);
+          const endDateStr = endDate.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+          certBody = `Je soussigné, Dr. Khalid, Docteur en Médecine, certifie avoir examiné ce jour ${civilite} <strong>${p.firstname} ${p.lastname}</strong>, né${patientGender ? 'e' : ''} le ${fmtDate(p.birthdate)}, et que son état de santé nécessite un repos médical de <strong>${reposDays} jour${reposDays > 1 ? 's' : ''}</strong>, du <strong>${printDate}</strong> au <strong>${endDateStr}</strong> inclus.${certContent ? '<br><br><strong>Motif :</strong> ' + certContent : ''}`;
+          break;
+        case 'sport':
+          certTitle = "CERTIFICAT D'APTITUDE AU SPORT";
+          certBody = `Je soussigné, Dr. Khalid, Docteur en Médecine, certifie avoir examiné ce jour ${civilite} <strong>${p.firstname} ${p.lastname}</strong>, né${patientGender ? 'e' : ''} le ${fmtDate(p.birthdate)}, et qu'${pronom} ne présente aucune contre-indication apparente à la pratique d'activités physiques et sportives.${certContent ? '<br><br><strong>Observations :</strong> ' + certContent : ''}`;
+          break;
+        default:
+          certTitle = "CERTIFICAT MÉDICAL";
+          certBody = `Je soussigné, Dr. Khalid, Docteur en Médecine, certifie avoir examiné ce jour ${civilite} <strong>${p.firstname} ${p.lastname}</strong>, né${patientGender ? 'e' : ''} le ${fmtDate(p.birthdate)}.${certContent ? '<br><br>' + certContent : ''}`;
+      }
+
+      const printWindow = window.open('', '_blank', 'width=800,height=1100');
+      printWindow.document.write(`<!DOCTYPE html><html><head>
+        <title>Certificat — ${p.firstname} ${p.lastname}</title>
+        <style>
+          @page { size: A4; margin: 20mm 25mm; }
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { font-family: 'Georgia', 'Times New Roman', serif; color: #1a1a2e; background: white; padding: 50px; line-height: 1.7; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0d9488; padding-bottom: 16px; margin-bottom: 30px; }
+          .doctor-info { max-width: 55%; }
+          .doctor-name { font-size: 1.4rem; font-weight: bold; color: #0d9488; margin-bottom: 4px; }
+          .doctor-speciality { font-size: 0.85rem; color: #555; margin-bottom: 2px; }
+          .doctor-detail { font-size: 0.75rem; color: #777; line-height: 1.6; }
+          .date-info { text-align: right; font-size: 0.85rem; color: #555; }
+          .date-value { font-weight: bold; font-size: 1rem; color: #1a1a2e; }
+          .title-bar { text-align: center; margin: 30px 0 40px; }
+          .title-bar h2 { font-size: 1.3rem; letter-spacing: 3px; text-transform: uppercase; color: #0d9488; border: 2px solid #0d9488; display: inline-block; padding: 8px 40px; border-radius: 4px; }
+          .cert-body { font-size: 1.05rem; line-height: 2; margin-bottom: 50px; text-align: justify; }
+          .cert-note { font-size: 0.85rem; color: #666; font-style: italic; margin-bottom: 40px; }
+          .footer { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 60px; }
+          .signature { text-align: center; }
+          .signature-line { width: 200px; border-top: 1px solid #333; margin-top: 60px; padding-top: 6px; font-size: 0.8rem; color: #555; }
+          .legal { font-size: 0.6rem; color: #aaa; text-align: center; margin-top: 50px; border-top: 1px solid #eee; padding-top: 8px; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head><body>
+        <div class="header">
+          <div class="doctor-info">
+            <div class="doctor-name">Dr. Khalid</div>
+            <div class="doctor-speciality">Médecine Générale</div>
+            <div class="doctor-detail">
+              Cabinet Médical Dr. Khalid<br>
+              Khouribga, Maroc<br>
+              Tél: 05 23 XX XX XX
+            </div>
+          </div>
+          <div class="date-info">
+            <div class="date-value">${printDate}</div>
+            <div style="margin-top:4px;">Khouribga</div>
+          </div>
+        </div>
+
+        <div class="title-bar"><h2>${certTitle}</h2></div>
+
+        <div class="cert-body">${certBody}</div>
+
+        <div class="cert-note">Ce certificat est délivré à l'intéressé${patientGender ? 'e' : ''} pour servir et valoir ce que de droit.</div>
+
+        <div class="footer">
+          <div></div>
+          <div class="signature">
+            <div class="signature-line">Signature et cachet du médecin</div>
+          </div>
+        </div>
+
+        <div class="legal">
+          Ce document est un certificat médical établi par Dr. Khalid — Cabinet Médical, Khouribga.
+          Toute modification ou falsification est passible de poursuites judiciaires.
+        </div>
+
+        <script>window.onload = function() { window.print(); }<\/script>
+      </body></html>`);
+      printWindow.document.close();
+
+      // Save certificat to database
+      const certLabel = {'aptitude': "Certificat d'aptitude", 'repos': "Certificat de repos", 'sport': "Certificat sport", 'medical': "Certificat médical"}[certType] || "Certificat médical";
+      await addConsultation(patientId, {
+        titre: certLabel,
+        contenu: certContent || certLabel,
+        type: 'Certificat',
+        date: new Date().toISOString().split('T')[0]
+      });
+
+      closeModal();
+      showToast('Certificat enregistré et imprimé', 'success');
+      navigateFn('patient/'+patientId);
     });
   });
 }

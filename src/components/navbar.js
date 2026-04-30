@@ -63,10 +63,21 @@ export function renderNavbar(currentPage) {
           <span class="status-text">Active</span>
         </div>
 
-        <button class="navbar-icon-btn" title="Notifications" id="notifBtn">
-          <i class="fas fa-bell"></i>
-          <span class="notif-badge">3</span>
-        </button>
+        <div class="notif-wrapper" style="position:relative;">
+          <button class="navbar-icon-btn" title="Notifications" id="notifBtn">
+            <i class="fas fa-bell"></i>
+            <span class="notif-badge" id="notifBadge">0</span>
+          </button>
+          <div class="notif-dropdown" id="notifDropdown">
+            <div class="notif-header">
+              <strong>Notifications</strong>
+              <button class="btn btn-ghost btn-sm" id="notifClearAll" style="font-size:0.7rem;">Tout effacer</button>
+            </div>
+            <div class="notif-list" id="notifList">
+              <div class="notif-empty"><i class="fas fa-bell-slash"></i><br>Aucune notification</div>
+            </div>
+          </div>
+        </div>
 
         <button class="navbar-icon-btn" id="themeToggleBtn" title="${isDark ? 'Mode clair' : 'Mode sombre'}">
           <i class="fas ${isDark ? 'fa-sun' : 'fa-moon'}"></i>
@@ -114,7 +125,7 @@ export function renderNavbar(currentPage) {
   `;
 }
 
-export function initNavbar(navigateFn) {
+export async function initNavbar(navigateFn) {
   const toggler = document.getElementById('navToggler');
   const navMenu = document.getElementById('navMenu');
   if (toggler && navMenu) {
@@ -141,6 +152,59 @@ export function initNavbar(navigateFn) {
   document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
     toggleTheme();
     navigateFn(window.location.hash.slice(1) || 'patients');
+  });
+
+  // Notifications
+  const notifBtn = document.getElementById('notifBtn');
+  const notifDropdown = document.getElementById('notifDropdown');
+  const notifList = document.getElementById('notifList');
+  const notifBadge = document.getElementById('notifBadge');
+
+  // Generate initial notifications
+  const notifications = [];
+  try {
+    const { getPatients, getAppointments } = await import('../utils/store.js');
+    const patients = getPatients();
+    const appointments = getAppointments();
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayAppts = appointments.filter(a => a.date === todayStr);
+
+    if (todayAppts.length > 0) {
+      notifications.push({ icon: 'fa-calendar-check', color: 'var(--primary)', text: `${todayAppts.length} rendez-vous aujourd'hui`, time: 'Aujourd\'hui' });
+    }
+    if (patients.length > 0) {
+      notifications.push({ icon: 'fa-users', color: 'var(--info)', text: `${patients.length} patients dans la base`, time: 'Système' });
+    }
+    notifications.push({ icon: 'fa-check-circle', color: 'var(--success)', text: 'Système opérationnel', time: 'Maintenant' });
+    notifications.push({ icon: 'fa-database', color: 'var(--purple)', text: 'Base de données SQLite connectée', time: 'Serveur' });
+  } catch(e) {
+    notifications.push({ icon: 'fa-check-circle', color: 'var(--success)', text: 'Système opérationnel', time: 'Maintenant' });
+  }
+
+  if (notifBadge) notifBadge.textContent = notifications.length;
+  if (notifBadge && notifications.length === 0) notifBadge.style.display = 'none';
+
+  if (notifList && notifications.length > 0) {
+    notifList.innerHTML = notifications.map(n => `
+      <div class="notif-item">
+        <div class="notif-item-icon" style="color:${n.color}"><i class="fas ${n.icon}"></i></div>
+        <div class="notif-item-content">
+          <div class="notif-item-text">${n.text}</div>
+          <div class="notif-item-time">${n.time}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  if (notifBtn && notifDropdown) {
+    notifBtn.addEventListener('click', (e) => { e.stopPropagation(); notifDropdown.classList.toggle('show'); });
+    document.addEventListener('click', () => notifDropdown.classList.remove('show'));
+    notifDropdown.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  document.getElementById('notifClearAll')?.addEventListener('click', () => {
+    if (notifList) notifList.innerHTML = '<div class="notif-empty"><i class="fas fa-bell-slash"></i><br>Aucune notification</div>';
+    if (notifBadge) { notifBadge.textContent = '0'; notifBadge.style.display = 'none'; }
   });
 
   // Logout
